@@ -2,6 +2,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-comfy}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-comfy_secret_change_me}
