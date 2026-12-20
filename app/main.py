@@ -21,26 +21,49 @@ logger = logging.getLogger("comfy_forge")
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+BUILTIN_WORKFLOWS = [
+    (
+        "flux3-klein-int8",
+        "v1",
+        "FLUX 3 Image Klein INT8 (T4 推荐: 1024x1024, 16 steps, CFG 1.0)",
+        "flux3_klein_int8_v1.json",
+    ),
+    (
+        "flux3-klein-bf16",
+        "v1",
+        "FLUX 3 Image Klein BF16 (A100 满血版: 1024x1024, 16 steps, CFG 1.0)",
+        "flux3_klein_bf16_v1.json",
+    ),
+    (
+        "sdxl-txt2img",
+        "v1",
+        "SDXL / SD1.5 通用单文件 Checkpoint 文生图",
+        "sdxl_basic_v1.json",
+    ),
+]
+
+
 def seed_default_workflow() -> None:
-    wf_file = BASE_DIR / "workflows" / "sdxl_basic_v1.json"
-    if not wf_file.exists():
-        return
     with SessionLocal() as db:
-        exists = db.execute(
-            select(Workflow).where(Workflow.name == "sdxl-txt2img", Workflow.version == "v1")
-        ).scalar_one_or_none()
-        if not exists:
-            template_json = json.loads(wf_file.read_text(encoding="utf-8"))
-            db.add(
-                Workflow(
-                    name="sdxl-txt2img",
-                    version="v1",
-                    description="Default SDXL text-to-image ComfyUI API workflow",
-                    template_json=template_json,
+        for name, version, desc, filename in BUILTIN_WORKFLOWS:
+            wf_file = BASE_DIR / "workflows" / filename
+            if not wf_file.exists():
+                continue
+            exists = db.execute(
+                select(Workflow).where(Workflow.name == name, Workflow.version == version)
+            ).scalar_one_or_none()
+            if not exists:
+                template_json = json.loads(wf_file.read_text(encoding="utf-8"))
+                db.add(
+                    Workflow(
+                        name=name,
+                        version=version,
+                        description=desc,
+                        template_json=template_json,
+                    )
                 )
-            )
-            db.commit()
-            logger.info("Seeded default workflow: sdxl-txt2img v1")
+                logger.info("Seeded default workflow: %s %s", name, version)
+        db.commit()
 
 
 async def reaper_loop() -> None:
