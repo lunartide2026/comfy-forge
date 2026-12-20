@@ -7,6 +7,8 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://comfy:comfy_secret_change_me@localhost:5432/comfy_forge"
     worker_token: str = "dev-worker-token-change-me"
+    admin_username: str = "admin"
+    admin_password: str = ""
     storage_backend: str = "auto"  # auto | local | r2
     storage_dir: str = "./data/assets"
     r2_endpoint_url: str = ""
@@ -46,6 +48,10 @@ class Settings(BaseSettings):
         if mode == "local":
             return False
         return self.r2_configured
+
+    @property
+    def basic_auth_enabled(self) -> bool:
+        return bool(self.admin_password.strip())
 
 
 settings = Settings()

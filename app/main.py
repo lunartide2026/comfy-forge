@@ -1,11 +1,14 @@
 import asyncio
+import base64
+import binascii
 import json
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
@@ -103,6 +106,49 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+def _unauthorized_response() -> PlainTextResponse:
+    return PlainTextResponse(
+        "Authentication required",
+        status_code=401,
+        headers={"WWW-Authenticate": 'Basic realm="ComfyForge", charset="UTF-8"'},
+    )
+
+
+def _is_basic_auth_exempt(request: Request) -> bool:
+    path = request.url.path
+    if path == "/health":
+        return True
+    # GPU workers authenticate with X-Worker-Token on POST /api/workers/*
+    if request.method == "POST" and path.startswith("/api/workers/"):
+        return True
+    return False
+
+
+@app.middleware("http")
+async def basic_auth_middleware(request: Request, call_next):
+    if not settings.basic_auth_enabled or _is_basic_auth_exempt(request):
+        return await call_next(request)
+
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Basic "):
+        return _unauthorized_response()
+
+    encoded = auth_header[6:].strip()
+    try:
+        decoded = base64.b64decode(encoded).decode("utf-8")
+        username, password = decoded.split(":", 1)
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        return _unauthorized_response()
+
+    user_ok = secrets.compare_digest(username.encode("utf-8"), settings.admin_username.encode("utf-8"))
+    pass_ok = secrets.compare_digest(password.encode("utf-8"), settings.admin_password.encode("utf-8"))
+    if not (user_ok and pass_ok):
+        return _unauthorized_response()
+
+    return await call_next(request)
+
+
 app.include_router(workflows.router)
 app.include_router(jobs.router)
 app.include_router(workers.router)
@@ -112,10 +158,11 @@ app.mount("/static/assets", StaticFiles(directory=str(settings.storage_path)), n
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, str | bool]:
     return {
         "status": "ok",
         "storage_backend": "r2" if settings.use_r2 else "local",
+        "auth_enabled": settings.basic_auth_enabled,
     }
 
 

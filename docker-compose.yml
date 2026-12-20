@@ -24,6 +24,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-comfy}:${POSTGRES_PASSWORD:-comfy_secret_change_me}@postgres:5432/${POSTGRES_DB:-comfy_forge}
       WORKER_TOKEN: ${WORKER_TOKEN:-dev-worker-token-change-me}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       STORAGE_BACKEND: ${STORAGE_BACKEND:-auto}
       STORAGE_DIR: /data/assets
       R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:-}

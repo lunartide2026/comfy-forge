@@ -1,4 +1,5 @@
 import json
+import secrets
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
@@ -29,7 +30,7 @@ router = APIRouter(prefix="/api/workers", tags=["workers"])
 
 
 def verify_worker_token(x_worker_token: str | None = Header(default=None)) -> None:
-    if x_worker_token != settings.worker_token:
+    if not x_worker_token or not secrets.compare_digest(x_worker_token, settings.worker_token):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid worker token")
 
 
