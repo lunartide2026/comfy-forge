@@ -75,3 +75,52 @@ def save_asset_bytes(content: bytes, ext: str = ".png") -> tuple[str, str]:
     if settings.use_r2:
         return _save_to_r2(content, safe_ext)
     return _save_to_local(content, safe_ext)
+
+
+def parse_r2_uri(file_path: str) -> tuple[str, str] | None:
+    if not file_path.startswith("r2://"):
+        return None
+    rest = file_path[5:]
+    bucket, sep, key = rest.partition("/")
+    if not sep or not bucket or not key:
+        raise ValueError(f"Invalid R2 URI: {file_path}")
+    return bucket, key
+
+
+def read_asset_bytes(file_path: str) -> tuple[bytes, str, str]:
+    """Read asset bytes from R2 or local disk. Returns (content, content_type, ext)."""
+    r2_target = parse_r2_uri(file_path)
+    if r2_target:
+        bucket, key = r2_target
+        client = _get_r2_client()
+        obj = client.get_object(Bucket=bucket, Key=key)
+        content = obj["Body"].read()
+        ext = Path(key).suffix or ".png"
+        content_type = obj.get("ContentType") or mimetypes.guess_type(key)[0] or "application/octet-stream"
+        return content, content_type, ext
+
+    local_path = Path(file_path).resolve()
+    storage_root = settings.storage_path.resolve()
+    if storage_root not in local_path.parents or not local_path.is_file():
+        raise FileNotFoundError(f"Local asset not found: {file_path}")
+    ext = local_path.suffix or ".png"
+    content_type = mimetypes.guess_type(local_path.name)[0] or "application/octet-stream"
+    return local_path.read_bytes(), content_type, ext
+
+
+def delete_asset_file(file_path: str) -> str:
+    """Delete an asset from R2 or local disk. Returns storage backend ('r2' or 'local')."""
+    r2_target = parse_r2_uri(file_path)
+    if r2_target:
+        bucket, key = r2_target
+        client = _get_r2_client()
+        client.delete_object(Bucket=bucket, Key=key)
+        logger.info("Deleted asset from R2: r2://%s/%s", bucket, key)
+        return "r2"
+
+    local_path = Path(file_path).resolve()
+    storage_root = settings.storage_path.resolve()
+    if storage_root in local_path.parents and local_path.exists():
+        local_path.unlink(missing_ok=True)
+        logger.info("Deleted local asset: %s", local_path)
+    return "local"
