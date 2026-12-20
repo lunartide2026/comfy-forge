@@ -35,6 +35,16 @@ jobs:
             set -e
             cd /opt/comfy-forge
             git pull origin main
-            docker compose up -d --build --remove-orphans
+            docker compose up -d --build postgres api nginx
+            docker compose restart nginx
+            for i in $(seq 1 15); do
+              if curl -fsS http://127.0.0.1:8080/health; then
+                echo ""
+                break
+              fi
+              sleep 2
+            done
+            curl -fsS http://127.0.0.1:8080/health
+            echo ""
             docker image prune -f
             docker compose ps
