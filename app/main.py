@@ -113,7 +113,10 @@ app.mount("/static/assets", StaticFiles(directory=str(settings.storage_path)), n
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "storage_backend": "r2" if settings.use_r2 else "local",
+    }
 
 
 @app.get("/")
